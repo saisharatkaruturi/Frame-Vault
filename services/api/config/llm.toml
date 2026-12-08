@@ -1,0 +1,201 @@
+# FrameVault LLM routing configuration (D-016).
+#
+# Routing is PROVISIONAL until the screenplay-quality evaluation (milestone M13)
+# decides which provider/model handles each task. Change routing here, not in code.
+#
+# Model keys are "<provider>/<provider model id>".
+# quality_tier: 3 = frontier (eligible for final screenplay generation), 2 = strong, 1 = light.
+# Tiers are provisional judgements pending evaluation.
+# Prices are USD per million tokens and drive cost estimates and budget enforcement.
+
+[budget]
+daily_usd_global = 10.0          # hard stop across all workspaces (UTC day)  -- owner to confirm
+daily_usd_per_workspace = 5.0    # hard stop per workspace (UTC day)          -- owner to confirm
+warn_fraction = 0.8              # warn when 80% of a budget or quota is used
+
+[retry]
+base_delay_seconds = 1.0
+max_delay_seconds = 30.0
+max_retry_after_seconds = 60.0   # longer provider-requested waits => treat as exhausted, fall back
+
+# ---------------------------------------------------------------- providers
+[providers.gemini]
+enabled = true
+api_key_setting = "gemini_api_key"   # FV_GEMINI_API_KEY
+base_url = "https://generativelanguage.googleapis.com/v1beta"
+# "free" until Cloud Billing is enabled on the key's project. As of 2026-11-30 the
+# configured key returned *-FreeTier quota errors, i.e. it IS free tier.
+account_tier = "free"
+timeout_seconds = 120
+
+[providers.gemini.data_policy.free]
+trains_on_inputs = "yes"         # "Unpaid Services": used to improve Google products
+human_review = "yes"             # human reviewers may read inputs/outputs
+retention = "per Google terms for Unpaid Services"
+source = "https://ai.google.dev/gemini-api/terms"
+reviewed = "2026-11-30"
+
+[providers.gemini.data_policy.paid]
+trains_on_inputs = "no"
+human_review = "no"
+retention = "limited period, abuse monitoring only"
+source = "https://ai.google.dev/gemini-api/terms"
+reviewed = "2026-11-30"
+
+[providers.openrouter]
+enabled = true
+api_key_setting = "openrouter_api_key"   # FV_OPENROUTER_API_KEY
+base_url = "https://openrouter.ai/api/v1"
+account_tier = "paid"
+timeout_seconds = 180
+# Enforced on every request: only route to upstream endpoints that do not collect
+# data, and only Zero-Data-Retention endpoints.
+options = { data_collection = "deny", zdr = true }
+
+[providers.openrouter.data_policy.paid]
+trains_on_inputs = "no"          # conditional on data_collection=deny (sent per request)
+human_review = "no"
+retention = "zero data retention endpoints only (zdr=true per request)"
+source = "https://openrouter.ai/docs/guides/routing/provider-selection"
+reviewed = "2026-11-30"
+
+# ---------------------------------------------------------------- models
+[models."gemini/gemini-4-neon"]
+provider = "gemini"
+name = "gemini-4-neon"
+quality_tier = 3
+price_in_per_mtok = 3.0
+price_out_per_mtok = 15.0
+price_source = "estimate from OpenRouter listing of google/gemini-4-neon, 2026-11-30"
+
+[models."gemini/gemini-3.8-flash"]
+provider = "gemini"
+name = "gemini-3.8-flash"
+quality_tier = 2
+price_in_per_mtok = 0.83
+price_out_per_mtok = 4.12
+price_source = "estimate from OpenRouter listing of google/gemini-3.8-flash, 2026-11-30"
+
+[models."gemini/gemini-3.5-flash-lite"]
+provider = "gemini"
+name = "gemini-3.5-flash-lite"
+quality_tier = 1
+price_in_per_mtok = 0.5
+price_out_per_mtok = 3.0
+price_source = "UNVERIFIED conservative estimate"
+
+[models."openrouter/anthropic/claude-opus-5.5"]
+provider = "openrouter"
+name = "anthropic/claude-opus-5.5"
+quality_tier = 3
+price_in_per_mtok = 4.0
+price_out_per_mtok = 20.0
+price_source = "OpenRouter /models, 2026-11-30"
+
+[models."openrouter/openai/gpt-6.2-sol"]
+provider = "openrouter"
+name = "openai/gpt-6.2-sol"
+quality_tier = 3
+price_in_per_mtok = 2.0
+price_out_per_mtok = 10.0
+price_source = "OpenRouter /models, 2026-11-30"
+
+[models."openrouter/google/gemini-4-neon"]
+provider = "openrouter"
+name = "google/gemini-4-neon"
+quality_tier = 3
+price_in_per_mtok = 3.0
+price_out_per_mtok = 15.0
+price_source = "OpenRouter /models, 2026-11-30"
+
+[models."openrouter/anthropic/claude-sonnet-5.5"]
+provider = "openrouter"
+name = "anthropic/claude-sonnet-5.5"
+quality_tier = 2
+price_in_per_mtok = 2.0
+price_out_per_mtok = 10.0
+price_source = "OpenRouter /models, 2026-11-30"
+
+[models."openrouter/google/gemini-3.8-flash"]
+provider = "openrouter"
+name = "google/gemini-3.8-flash"
+quality_tier = 2
+price_in_per_mtok = 0.83
+price_out_per_mtok = 4.12
+price_source = "OpenRouter /models, 2026-11-30"
+
+[models."openrouter/anthropic/claude-haiku-5.5"]
+provider = "openrouter"
+name = "anthropic/claude-haiku-5.5"
+quality_tier = 1
+price_in_per_mtok = 0.1
+price_out_per_mtok = 0.5
+price_source = "OpenRouter /models, 2026-11-30"
+
+# ---------------------------------------------------------------- routes
+# Gemini: understanding / analysis tasks.
+[routes.story_extraction]
+primary = "gemini/gemini-4-neon"
+fallbacks = ["openrouter/google/gemini-4-neon", "openrouter/anthropic/claude-sonnet-5.5"]
+max_output_tokens = 16384
+temperature = 0.2
+
+[routes.entity_recognition]
+primary = "gemini/gemini-4-neon"
+fallbacks = ["openrouter/google/gemini-4-neon", "openrouter/anthropic/claude-sonnet-5.5"]
+max_output_tokens = 8192
+temperature = 0.1
+
+[routes.story_bible]
+primary = "gemini/gemini-4-neon"
+fallbacks = ["openrouter/google/gemini-4-neon", "openrouter/anthropic/claude-sonnet-5.5"]
+max_output_tokens = 16384
+temperature = 0.2
+
+[routes.scene_breakdown]
+primary = "gemini/gemini-4-neon"
+fallbacks = ["openrouter/google/gemini-4-neon", "openrouter/anthropic/claude-sonnet-5.5"]
+max_output_tokens = 16384
+temperature = 0.3
+
+[routes.continuity_analysis]
+primary = "gemini/gemini-4-neon"
+fallbacks = ["openrouter/google/gemini-4-neon", "openrouter/anthropic/claude-sonnet-5.5"]
+max_output_tokens = 8192
+temperature = 0.1
+
+[routes.summary]
+primary = "gemini/gemini-3.5-flash-lite"
+fallbacks = ["gemini/gemini-3.8-flash", "openrouter/google/gemini-3.8-flash"]
+max_output_tokens = 4096
+temperature = 0.2
+
+# OpenRouter: screenplay writing and quality evaluation. Never silently downgrade.
+[routes.scene_generation]
+primary = "openrouter/anthropic/claude-opus-5.5"
+fallbacks = ["openrouter/openai/gpt-6.2-sol", "openrouter/google/gemini-4-neon", "gemini/gemini-4-neon"]
+allow_downgrade = false
+max_output_tokens = 16384
+temperature = 0.8
+
+[routes.dialogue_refinement]
+primary = "openrouter/anthropic/claude-opus-5.5"
+fallbacks = ["openrouter/openai/gpt-6.2-sol", "openrouter/google/gemini-4-neon", "gemini/gemini-4-neon"]
+allow_downgrade = false
+max_output_tokens = 8192
+temperature = 0.7
+
+# Evaluator deliberately from a different model family than the primary generator.
+[routes.screenplay_evaluation]
+primary = "openrouter/openai/gpt-6.2-sol"
+fallbacks = ["openrouter/google/gemini-4-neon", "gemini/gemini-4-neon"]
+allow_downgrade = false
+max_output_tokens = 8192
+temperature = 0.0
+
+# Connectivity checks with synthetic, non-confidential text only.
+[routes.health_check]
+primary = "gemini/gemini-3.5-flash-lite"
+fallbacks = ["openrouter/anthropic/claude-haiku-5.5"]
+max_output_tokens = 256
+max_attempts_per_model = 1
