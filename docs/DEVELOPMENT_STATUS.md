@@ -1,8 +1,8 @@
 # FrameVault — Development Status
 
-Last updated: 2026-12-08 · Done: M0, M1, M2, M3, M5, S2 (backend) · Next: **M4 (web shell)**
+Last updated: 2026-12-08 · Done: M0, M1, M2, M3, M4 (web shell), M5, S2 · Next: **job progress and cancel, then M6**
 
-> **Master Prompt v3.0 exit gates require a browser-demonstrated workflow.** No web UI exists yet, so the milestones below are **backend verified · browser pending**. See [`REPOSITORY_AUDIT.md`](REPOSITORY_AUDIT.md) for the full status matrix, conflicts and risks.
+> **Master Prompt v3.0 exit gates require a browser-demonstrated workflow.** Since M4 (2026-12-08), the Phase 1–2 workflow runs in a real browser against the real API, worker and database: sign up or sign in → create a project → upload DOCX, PDF or TXT → watch extraction → read the extracted text. Playwright and axe-core check it on every run (see M4). M5 has no browser surface yet. See [`REPOSITORY_AUDIT.md`](REPOSITORY_AUDIT.md) for the full status matrix, conflicts and risks.
 
 "Verified" means the behavior is exercised by passing automated tests against the real local PostgreSQL test database. "Live-verified" means it was also exercised against the real external service.
 
@@ -55,7 +55,7 @@ Argon2id passwords; hashed server-side sessions; CSRF and Origin checks; login t
 - Malicious and edge-case fixtures: `.docm` renamed, encrypted, legacy `.doc`, truncated, PDF renamed, ZIP bomb, XXE, broken XML, empty, text boxes, footnotes and tracked changes.
 - Mutation checks: removing workspace scoping on files, removing the lease check on completion, allowing DTDs, and skipping the `vbaProject` check each made at least one test fail. All were restored afterwards.
 
-### S2: PDF and plain-text stories (D-018, accepted) ✅ backend · browser pending
+### S2: PDF and plain-text stories (D-018, accepted) ✅ backend · browser verified (M4)
 - `framevault/ingestion/formats.py`: one registry of formats (DOCX, PDF, TXT). The type is detected from content, stored as `detected_type`, and used for checks, extraction and the download MIME type. Adding RTF later means adding one entry.
 - **PDF** (`pdf.py`, `pypdf`): page count cap (`FV_UPLOAD_MAX_PDF_PAGES`, default 2000); owner-password-only PDFs open, password-protected ones are rejected; damaged files are rejected as corrupt. Every block records its real `page_number` (FV-066). Paragraphs are rebuilt from layout-mode lines (blank lines, short sentence-ending lines, hyphen joins). Pages with no text are listed in a `pages_without_text` warning; a PDF with no text at all ends in `needs_attention` / `extraction.image_only` with an "OCR is not available yet" message (FV-068). JavaScript, auto-actions and attachments are reported, never run.
 - **TXT** (`plain_text.py`): UTF-8 (BOM optional) or UTF-16 with BOM; anything else, or binary control characters, is rejected instead of guessed, so Telugu and Hindi are never mis-decoded. Paragraphs split on blank lines, or one per line when there are none.
@@ -63,11 +63,38 @@ Argon2id passwords; hashed server-side sessions; CSRF and Origin checks; login t
 
 **Evidence:** `tests/test_formats.py` (21: detection by content, rejections, page cap, page numbers, owner-password PDF, empty pages, image-only, paragraph rebuilding, TXT encodings, PDF and TXT end to end through the API and worker), `tests/test_files_api.py` (25, now including encrypted and renamed PDFs). `ruff check` and `mypy` clean.
 
-### Self-service sign-up (D-020, accepted with conditions) ✅ backend · browser pending
+### Self-service sign-up (D-020, accepted with conditions) ✅ backend · browser verified (M4)
 - `POST /api/v1/auth/register` creates the user and a personal workspace and signs in. Origin-checked, rate-limited per IP, 409 on an existing email.
 - `FV_REGISTRATION_ENABLED` switches it off. **Development only:** any public deployment must keep it off until email verification and production-grade abuse protections exist. The admin CLI still creates users.
 
 **Evidence:** `tests/test_auth.py` (18, including 3 sign-up tests: success, duplicate/short password/blank name/disabled, foreign Origin and rate limit).
+
+### M4: Web application shell ✅ browser verified
+`apps/web`: Next.js 16 (App Router, `cacheComponents`), React 19, TypeScript. API types are generated from the backend's OpenAPI document (`openapi.json` → `src/lib/api-schema.d.ts`). There is no UI library: plain CSS uses the UI_UX §5 tokens, with light and dark themes.
+- **Connection:** the browser only talks to the Next.js origin, which proxies `/api/v1/*` to FastAPI (`next.config.ts` rewrites). Session and CSRF cookies are first-party; unsafe requests send `X-CSRF-Token` from the `fv_csrf` cookie. Every screen calls the real API; nothing is mocked or simulated in the browser.
+- **Screens:**
+  - **Sign in and Create account:** field errors, server errors with a copyable request ID, and a safe `?next=` return (relative paths only).
+  - **Projects dashboard:** empty state, paginated list.
+  - **New project:** title, logline, languages, format profile, paper size, preservation mode.
+  - **Project area:** a left rail with Overview, Story and Settings.
+  - **Overview:** pipeline (Upload is live; later steps say "Not available yet"), next-step card, project facts.
+  - **Story:** drag-and-drop or keyboard upload with real byte progress and **Cancel** (aborts the request; nothing is stored). Duplicate uploads are recognised. A file panel shows facts, live job status (polled every 1.5 s while queued or running; announced via `aria-live`), the error explanation, **Retry** for failed jobs, **Extract again**, and **Download original**.
+  - **Extracted text viewer:** blocks in reading order with page numbers (PDF) or paragraph numbers (DOCX and TXT, explained on screen), kind tags, Telugu, Devanagari or mixed-script tags, `lang` attributes for Indic text, a "Normalised" tag when NFC changed the text, the warnings panel, earlier extraction runs, and "Show more" paging.
+  - **Settings:** edit with optimistic-concurrency conflict message; delete with typed-title confirmation.
+- **API addition:** `FileOut.latest_job` (newest extraction job per file, one query for the list), so the UI can resume watching a job after a reload (`test_files_api.py`).
+- **Accessibility:** skip link, visible focus rings (including the visually hidden file input's button), labelled regions, `aria-current` navigation, no meaning by colour alone, `prefers-reduced-motion`.
+
+**Evidence:** `apps/web/e2e/workflow.spec.ts`, run with `npm run test:e2e` → **9 passed** (2026-12-08). These tests drive Chromium against a production build, the real FastAPI app, a job worker and a freshly reset `framevault_e2e` database (`services/api/scripts/e2e_server.py`). They cover:
+- **Sign-in flow:** redirect to sign-in and back to the requested page; wrong password; registration validation and duplicate email.
+- **Full DOCX workflow:** 12 blocks, Telugu with `lang="te"`, NFC text, Overview shows Upload done, dashboard lists the project.
+- **PDF and TXT:** PDF page numbers and plain-text upload.
+- **Rejections:** macro-enabled file rejected with nothing stored; scanned PDF explained, with no pointless retry.
+- **Duplicates:** a second upload of the same bytes is recognised.
+- **Settings:** save, and delete with typed confirmation.
+- **Keyboard only:** sign up, create a project and reach the file picker using only Tab and Enter.
+- **Accessibility:** axe-core WCAG 2.2 A/AA checks on 9 screens and states, with **zero violations allowed**.
+
+`npm run lint`, `npm run typecheck` and `npm run build` are clean.
 
 ### M5: LLM orchestration layer (D-016) ✅ (OpenRouter live check pending)
 - `framevault/ai/`:
@@ -90,7 +117,7 @@ Argon2id passwords; hashed server-side sessions; CSRF and Origin checks; login t
 
 ## Not run / not yet verified
 - OpenRouter live calls (no key). Gemini streaming live (covered only by contract tests).
-- No web UI (M4), no CI, no load tests.
+- No CI, no load tests. Browser tests run on Chromium only (no Firefox or WebKit run yet), and none run at the narrow layout widths.
 - Model `quality_tier` values and the routing choices are **provisional**. Screenplay quality per provider has not been evaluated yet (M13).
 - Direct-Gemini prices in `llm.toml` are estimates taken from OpenRouter's listing, except `gemini-3.5-flash-lite`, which is an unverified conservative guess.
 
@@ -103,6 +130,9 @@ Argon2id passwords; hashed server-side sessions; CSRF and Origin checks; login t
 - Self-service sign-up is on by default for development. There is no email verification and abuse protection is a per-process, per-IP limit. **Any public deployment must set `FV_REGISTRATION_ENABLED=false`** (D-020 condition).
 - Text-box, footnote and header text is reported in warnings but not extracted. Story Bible evidence covers body text only.
 - Fixtures are built by `services/api/tests/docx_fixtures.py`, not the `fixtures/build/` folder the test plan names.
+- Web: Next.js 16 keeps recently visited pages mounted but hidden (`cacheComponents`). Tests must use role-based or visible-only locators.
+- Web: no workspace switcher (the first workspace is used; nobody has more than one yet), no password reset, and no email verification.
+- Web: job progress is a status, not a percentage. Cancelling a queued or running extraction is not possible yet (D-019 remainder); upload cancel works.
 - Starlette warns that using `httpx` with TestClient is deprecated (harmless).
 - The dev database holds a smoke-test user and project (safe to delete).
 
@@ -127,5 +157,6 @@ Argon2id passwords; hashed server-side sessions; CSRF and Origin checks; login t
 | Release | Hosting choice (D-009) | Product owner |
 
 ## Next (in order)
-1. **Slice S1 (M4 + rest of C4):** job `progress` and cancel (D-019), then the Next.js web shell (login, projects, upload with job polling, extracted-text view) plus Playwright E2E. See REPOSITORY_AUDIT §6.
-2. **M6:** Story Bible through the orchestrator. It can be built and tested on synthetic fixtures now; running it on real stories needs the blocker above resolved.
+1. **Rest of C4 (D-019):** job `progress`, `cancel_requested_at` and a cancel endpoint, plus a Cancel action in the Story screen; the `Scanner` interface with an honest `not_scanned` status.
+2. **CI:** run pytest, ruff, mypy, web lint, typecheck and build, and the Playwright suite on every push.
+3. **M6:** Story Bible through the orchestrator. It can be built and tested on synthetic fixtures now; running it on real stories needs the blocker above resolved.

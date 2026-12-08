@@ -1,8 +1,8 @@
 # FrameVault
 
-FrameVault is an AI-assisted screenplay development platform. A filmmaker uploads an original story (DOCX). FrameVault builds an evidence-linked Story Bible from it, plans scenes, generates scenes in a structured form under strict story preservation, checks continuity, and exports a professionally formatted screenplay as DOCX or PDF.
+FrameVault is an AI-assisted screenplay development platform. A filmmaker uploads an original story (DOCX, PDF with a text layer, or plain text). FrameVault builds an evidence-linked Story Bible from it, plans scenes, generates scenes in a structured form under strict story preservation, checks continuity, and exports a professionally formatted screenplay as DOCX or PDF.
 
-> **Status: Phase 1 in progress.** The backend API covers identity, projects, the LLM orchestration layer, and DOCX upload with extraction. There is no web UI yet. See [`docs/DEVELOPMENT_STATUS.md`](docs/DEVELOPMENT_STATUS.md).
+> **Status: Phase 1–2 workflow running in the browser.** The web app (`apps/web`, Next.js) and the API (`services/api`, FastAPI) cover sign-up and sign-in, projects, and story upload (DOCX, PDF, TXT) with extraction and an extracted-text viewer. Playwright and axe-core verify this end to end. The LLM orchestration layer exists on the backend; Story Bible and screenplay generation are not built yet. To run it, see [RUNBOOK §2](docs/OPERATIONS_AND_DEPLOYMENT_RUNBOOK.md). See [`docs/DEVELOPMENT_STATUS.md`](docs/DEVELOPMENT_STATUS.md).
 
 The authoritative requirements are in `FrameVault_Claude_Code_Master_Prompt_3000plus_Lines.md` (Master Prompt v3.0, proposed D-017). The earlier `Screenplay_Studio_Claude_Code_Master_Specification_3000.md` is kept for history. The latest audit against v3.0 is in [`docs/REPOSITORY_AUDIT.md`](docs/REPOSITORY_AUDIT.md).
 

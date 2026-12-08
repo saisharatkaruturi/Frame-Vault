@@ -22,7 +22,8 @@ FrameVault uses a **dedicated PostgreSQL cluster** on port **5433**. It was crea
 | Data directory | `%LOCALAPPDATA%\FrameVault\pgdata` |
 | Server log | `%LOCALAPPDATA%\FrameVault\postgres.log` |
 | Superuser | `framevault_admin`; password in `.local/postgres-superuser-password.txt` (gitignored) |
-| App role | `framevault_app`; owns `framevault_dev` and `framevault_test`; credentials in `services/api/.env` (gitignored) |
+| App role | `framevault_app`; owns `framevault_dev`, `framevault_test` and `framevault_e2e`; credentials in `services/api/.env` (gitignored) |
+| Browser-test database | `framevault_e2e`, URL in `FV_E2E_DATABASE_URL` (`services/api/.env`). **Reset on every Playwright run**; never put real data there |
 
 The cluster is **not** a Windows service, so start it after a reboot (PowerShell):
 ```
@@ -37,12 +38,38 @@ python -m venv .venv; .venv\Scripts\python -m pip install -e ".[dev]"
 .venv\Scripts\alembic upgrade head
 .venv\Scripts\python -m framevault.cli create-user --email you@example.com --name "Your Name"
 .venv\Scripts\uvicorn framevault.main:create_app --factory --reload --port 8000
-.venv\Scripts\python -m framevault.cli worker          # background jobs (DOCX extraction); run alongside the API
+.venv\Scripts\python -m framevault.cli worker          # background jobs (story extraction); run alongside the API
 .venv\Scripts\python -m framevault.cli worker --once   # process one job and exit
 .venv\Scripts\python -m pytest            # uses framevault_test; never the dev DB
 $env:FV_RUN_LIVE_LLM='1'; .venv\Scripts\python -m pytest tests/test_ai_live.py -s   # opt-in live LLM check (synthetic text, tiny cost)
 ```
 API docs: http://localhost:8000/api/v1/docs
+
+Self-service sign-up is on by default in dev (D-020). For any shared or public deployment set `FV_REGISTRATION_ENABLED=false` and create users with `framevault.cli create-user`.
+
+Web app (PowerShell, from `apps/web`; needs the API **and** the worker running):
+```
+npm install
+npm run dev                  # http://localhost:3000; /api/v1/* is proxied to FV_API_ORIGIN (default http://127.0.0.1:8000)
+npm run lint; npm run typecheck; npm run build
+```
+The browser talks only to the Next.js origin, so the session and CSRF cookies are first-party. `http://localhost:3000` must be in `FV_ALLOWED_ORIGINS` (it is the default).
+
+After changing API schemas, regenerate the web app's types:
+```
+services/api> .venv\Scripts\python scripts\export_openapi.py
+apps/web>     npm run gen:api
+```
+
+Browser end-to-end tests (Playwright + axe-core), from `apps/web`:
+```
+npx playwright install chromium   # once
+npm run test:e2e                  # starts everything itself; report in playwright-report/
+```
+`npm run test:e2e` starts `services/api/scripts/e2e_server.py` on port 8100: it resets `framevault_e2e`, writes fixtures to `apps/web/e2e/.fixtures/`, and runs the API with a job worker. It also builds the web app into `.next-e2e/` and serves it on port 3100. Nothing is mocked. The script refuses any database whose name lacks `e2e`. To create the database once:
+```
+psql -h localhost -p 5433 -U framevault_admin -d postgres -c "CREATE DATABASE framevault_e2e OWNER framevault_app ENCODING 'UTF8' TEMPLATE template0"
+```
 
 Uploaded originals are stored write-once under `FV_STORAGE_ROOT` (default `services/api/storage/`, gitignored) at `objects/{workspace_id}/{file_id}`. Tests use a throwaway temp directory.
 
