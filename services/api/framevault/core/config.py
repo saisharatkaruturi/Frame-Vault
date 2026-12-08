@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     upload_max_zip_entries: int = Field(default=10_000, ge=10)
     upload_max_compression_ratio: int = Field(default=100, ge=10)
     upload_max_pdf_pages: int = Field(default=2000, ge=1)
+    registration_enabled: bool = True  # self-service sign-up (D-020); disable per environment
     storage_root: str = "./storage"
 
     # Background jobs (Postgres queue)

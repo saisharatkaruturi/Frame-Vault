@@ -105,3 +105,9 @@ Rationale: transactional enqueue, works on Windows, one less moving part, and th
 - Add a `Scanner` interface. A no-op scanner records `not_scanned` honestly until ClamAV is configured.
 - **Done in migration 0004:** `original_text` (stored only when it differs from the NFC text), `page_number` on blocks, and `started_at` / `finished_at` on jobs. **Still to do:** `progress`, `cancel_requested_at`, `input_refs`, the cancel endpoint, and the `Scanner` interface.
 
+## D-020 · 2026-12-08 · Accepted with conditions by the product owner (2026-12-08) · Product owner
+**Self-service sign-up.** Replaces "CLI-only user creation" for the MVP, so the browser workflow can start from a fresh account.
+- `POST /api/v1/auth/register` (email, password of at least the minimum length, display name) creates the user and a personal workspace and starts a session.
+- Origin check, per-IP rate limit (every attempt counts), 409 for an existing email (including a concurrent duplicate).
+- `FV_REGISTRATION_ENABLED` (default `true`) turns it off per environment.
+- **Conditions (product owner, 2026-12-08):** self-service sign-up is allowed **during development only**. Keep `FV_REGISTRATION_ENABLED` configurable. Before any public deployment, registration stays **disabled** until email verification (FV-017) and production-grade account-abuse protections exist and are tested. Keep the admin CLI (`python -m framevault.cli create-user`) for creating users while registration is off.

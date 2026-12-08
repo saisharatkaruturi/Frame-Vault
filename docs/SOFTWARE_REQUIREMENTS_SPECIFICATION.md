@@ -27,6 +27,7 @@ The IDs below are FrameVault requirement IDs. The `T-` references point to topic
 
 ### FR-AUTH: Identity and workspace (T-2001, T-2401..2491)
 - FR-AUTH-1: A user can sign in with an email and password. Passwords are hashed with Argon2id.
+- FR-AUTH-1a: Self-service sign-up (`POST /auth/register`) creates the user and a personal workspace, then signs in (D-020). It is Origin-checked, rate-limited per IP, and can be turned off per environment with `FV_REGISTRATION_ENABLED=false`; then the admin CLI creates users. Accepted with conditions (2026-12-08): allowed in development only. Any public deployment must run with registration disabled until email verification (FV-017) and production-grade account-abuse protections are implemented and tested.
 - FR-AUTH-2: Sessions are server-side, use HttpOnly, Secure, SameSite=Lax cookies, and can be revoked.
 - FR-AUTH-3: Every user belongs to at least one workspace. Every domain row carries `workspace_id`.
 - FR-AUTH-4: Authorization is checked on the server for every request. A resource in another workspace returns 404, not 403, so its existence does not leak.

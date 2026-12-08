@@ -1,4 +1,4 @@
-"""Admin CLI. There is no public registration in the MVP; users are created here.
+"""Admin CLI. Creates users when self-service sign-up is turned off (FV_REGISTRATION_ENABLED=false, D-020).
 
 Usage:
     python -m framevault.cli create-user --email you@example.com --name "Your Name"

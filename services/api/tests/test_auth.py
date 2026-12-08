@@ -138,3 +138,42 @@ def test_session_expiry_is_set_from_ttl(client, db):
     _login(client, "a@example.com")
     exp = db.scalar(select(AuthSession.expires_at))
     assert timedelta(days=13) < exp - datetime.now(UTC) <= timedelta(days=14)
+
+
+# -- self-service registration (D-020) ---------------------------------------
+
+def _register(client, **overrides):
+    body = {"email": "new.writer@example.com", "password": "a long enough password", "display_name": "New Writer",
+            **overrides}
+    return client.post("/api/v1/auth/register", json=body)
+
+
+def test_register_creates_user_workspace_and_signs_in(client):
+    r = _register(client)
+    assert r.status_code == 201, r.text
+    me = r.json()
+    assert me["email"] == "new.writer@example.com" and me["workspaces"][0]["role"] == "owner"
+    assert client.get("/api/v1/auth/me").json()["id"] == me["id"]  # session cookie works
+    csrf = client.cookies.get("fv_csrf")
+    created = client.post("/api/v1/projects", json={"title": "First"}, headers={"X-CSRF-Token": csrf})
+    assert created.status_code == 201
+
+
+def test_register_duplicate_email_short_password_and_disabled(client, monkeypatch):
+    from framevault.core.config import get_settings
+    assert _register(client).status_code == 201
+    dup = _register(client, email="NEW.WRITER@example.com")
+    assert dup.status_code == 409 and dup.json()["code"] == "auth.email_taken"
+    assert _register(client, email="x@example.com", password="short").status_code == 422
+    assert _register(client, email="y@example.com", display_name="   ").status_code == 422
+    monkeypatch.setattr(get_settings(), "registration_enabled", False)
+    off = _register(client, email="z@example.com")
+    assert off.status_code == 403 and off.json()["code"] == "auth.registration_disabled"
+
+
+def test_register_rejects_foreign_origin_and_is_rate_limited(client):
+    bad = client.post("/api/v1/auth/register", headers={"Origin": "https://evil.example"},
+                      json={"email": "o@example.com", "password": "a long enough password", "display_name": "O"})
+    assert bad.status_code == 403
+    codes = [_register(client, email=f"u{i}@example.com").status_code for i in range(7)]
+    assert 429 in codes

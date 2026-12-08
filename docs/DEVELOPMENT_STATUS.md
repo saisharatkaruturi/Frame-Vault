@@ -63,6 +63,12 @@ Argon2id passwords; hashed server-side sessions; CSRF and Origin checks; login t
 
 **Evidence:** `tests/test_formats.py` (21: detection by content, rejections, page cap, page numbers, owner-password PDF, empty pages, image-only, paragraph rebuilding, TXT encodings, PDF and TXT end to end through the API and worker), `tests/test_files_api.py` (25, now including encrypted and renamed PDFs). `ruff check` and `mypy` clean.
 
+### Self-service sign-up (D-020, accepted with conditions) ✅ backend · browser pending
+- `POST /api/v1/auth/register` creates the user and a personal workspace and signs in. Origin-checked, rate-limited per IP, 409 on an existing email.
+- `FV_REGISTRATION_ENABLED` switches it off. **Development only:** any public deployment must keep it off until email verification and production-grade abuse protections exist. The admin CLI still creates users.
+
+**Evidence:** `tests/test_auth.py` (18, including 3 sign-up tests: success, duplicate/short password/blank name/disabled, foreign Origin and rate limit).
+
 ### M5: LLM orchestration layer (D-016) ✅ (OpenRouter live check pending)
 - `framevault/ai/`:
   - `LLMOrchestrator`: task routing; data-use policy gate; budgets; daily quotas; retries with exponential backoff; cross-provider fallback; no silent downgrade on final-generation tasks; structured-output validation plus one repair turn; streaming with no output splicing.
@@ -79,7 +85,7 @@ Argon2id passwords; hashed server-side sessions; CSRF and Origin checks; login t
   - Real provider behavior that the code now handles: 503 "high demand", read timeouts, 404 "model no longer available to new users", daily free-tier 429s with a `retryDelay` of about 22 hours, served model different from the requested one, and large thinking-token counts.
 - **Not live-verified:** OpenRouter. There is no key yet. Its adapter is covered by contract tests built from OpenRouter's documented format only.
 
-**Evidence (M5 at the time):** 101 passed. **Whole suite now (2026-12-08):** `.venv\Scripts\python -m pytest` → **167 passed, 2 skipped** (the skips are the opt-in live tests). `FV_RUN_LIVE_LLM=1 pytest tests/test_ai_live.py` → **2 passed**.
+**Evidence (M5 at the time):** 101 passed. **Whole suite now (2026-12-08):** `.venv\Scripts\python -m pytest` → **170 passed, 2 skipped** (the skips are the opt-in live tests). `FV_RUN_LIVE_LLM=1 pytest tests/test_ai_live.py` → **2 passed**.
 - Mutation checks: disabling workspace scoping or CSRF made 2 tests fail. Disabling the data-use gate and the no-downgrade rule made 7 tests fail. All were restored afterwards.
 
 ## Not run / not yet verified
@@ -94,6 +100,7 @@ Argon2id passwords; hashed server-side sessions; CSRF and Origin checks; login t
 - Uploads are spooled and checked inside the API process. The worker has no OS-level memory or CPU limits yet (threat T5 asks for them). The ZIP and XML limits bound the work, but a separate sandboxed process is still to do.
 - PDF paragraph rebuilding is a heuristic. Multi-column layouts, screenplay-formatted PDFs and unusual fonts may split or merge paragraphs; there is no OCR for scanned pages.
 - Every extraction run records the DOCX extractor's version number, whatever the format. Give each format its own version before changing any extractor.
+- Self-service sign-up is on by default for development. There is no email verification and abuse protection is a per-process, per-IP limit. **Any public deployment must set `FV_REGISTRATION_ENABLED=false`** (D-020 condition).
 - Text-box, footnote and header text is reported in warnings but not extracted. Story Bible evidence covers body text only.
 - Fixtures are built by `services/api/tests/docx_fixtures.py`, not the `fixtures/build/` folder the test plan names.
 - Starlette warns that using `httpx` with TestClient is deprecated (harmless).
