@@ -110,7 +110,7 @@ def grant_consent(project_id: UUID, body: ConsentIn, ctx: WorkspaceContext = Dep
                                                         ProjectAIConsent.revoked_at.is_(None)))
     if existing:
         return _consent_out(existing, orch)
-    policy = pcfg.data_policy.get(orch.effective_tier(body.provider))  # type: ignore[arg-type]
+    policy = pcfg.data_policy.get(orch.effective_tier(body.provider))  # type: ignore[call-overload]
     row = ProjectAIConsent(workspace_id=ctx.workspace_id, project_id=project_id, provider=body.provider,
                            granted_by=ctx.user_id, terms_source=policy.source if policy else None)
     db.add(row)

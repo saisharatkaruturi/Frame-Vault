@@ -17,7 +17,7 @@ def ineligibility_reason(*, provider: str, provider_cfg: ProviderConfig, effecti
                          content_class: ContentClass, consented_providers: frozenset[str]) -> str | None:
     if content_class != ContentClass.CONFIDENTIAL_STORY:
         return None
-    policy = provider_cfg.data_policy.get(effective_tier)  # type: ignore[arg-type]
+    policy = provider_cfg.data_policy.get(effective_tier)  # type: ignore[call-overload]
     if policy is None:
         return f"policy.unknown_terms ({effective_tier} tier)"
     if not policy.appropriate_for_confidential:

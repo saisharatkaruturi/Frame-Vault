@@ -66,6 +66,7 @@ def lease(db: Session, worker_id: str, lease_seconds: int, types: tuple[str, ...
         update(Job)
         .where(Job.status == "running", Job.lease_expires_at < now, Job.attempts >= Job.max_attempts)
         .values(status="failed", error_code="job.lease_expired", lease_owner=None, lease_expires_at=None,
+                finished_at=now,
                 error_detail="The worker stopped responding and no attempts remain.")
     )
     ready = or_(
@@ -79,7 +80,7 @@ def lease(db: Session, worker_id: str, lease_seconds: int, types: tuple[str, ...
     job_id = db.execute(
         update(Job).where(Job.id == candidate)
         .values(status="running", attempts=Job.attempts + 1, lease_owner=worker_id,
-                lease_expires_at=now + timedelta(seconds=lease_seconds))
+                lease_expires_at=now + timedelta(seconds=lease_seconds), started_at=now, finished_at=None)
         .returning(Job.id)
     ).scalar()
     db.commit()
@@ -95,10 +96,11 @@ def finish(db: Session, job: Job, worker_id: str, outcome: Outcome) -> bool:
         .where(Job.id == job.id, Job.status == "running", Job.lease_owner == worker_id)
         .values(status=outcome.status, result=outcome.result, error_code=outcome.error_code,
                 error_detail=(outcome.error_detail or None) and outcome.error_detail[:300],
-                lease_owner=None, lease_expires_at=None, updated_at=datetime.now(UTC))
+                lease_owner=None, lease_expires_at=None, updated_at=datetime.now(UTC),
+                finished_at=datetime.now(UTC))
         .execution_options(synchronize_session=False)
     )
-    return res.rowcount == 1
+    return res.rowcount == 1  # type: ignore[attr-defined]
 
 
 def release_after_error(db: Session, job: Job, worker_id: str, error_type: str) -> None:
@@ -108,7 +110,7 @@ def release_after_error(db: Session, job: Job, worker_id: str, error_type: str) 
     if fresh is None or fresh.status != "running" or fresh.lease_owner != worker_id:
         return
     if fresh.attempts >= fresh.max_attempts:
-        values: dict[str, Any] = {"status": "failed", "error_code": "internal",
+        values: dict[str, Any] = {"status": "failed", "error_code": "internal", "finished_at": datetime.now(UTC),
                                   "error_detail": f"Unexpected error ({error_type}); no attempts remain."}
     else:
         delay = min(300, 5 * 2 ** (fresh.attempts - 1))
@@ -127,5 +129,7 @@ def requeue(db: Session, job: Job) -> Job:
     job.error_code = None
     job.error_detail = None
     job.result = None
+    job.started_at = None
+    job.finished_at = None
     job.run_after = _now(db)
     return job

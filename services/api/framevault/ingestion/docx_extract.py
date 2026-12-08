@@ -22,7 +22,7 @@ from lxml import etree
 from framevault.ingestion.docx_safety import DocxRejected, Limits, read_member
 
 EXTRACTOR_NAME = "framevault-docx"
-EXTRACTOR_VERSION = "1.0.0"
+EXTRACTOR_VERSION = "1.1.0"
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -94,6 +94,8 @@ class Block:
     scripts: list[str]
     language_guess: str | None
     table_ref: dict[str, int] | None
+    page_number: int | None = None  # PDF only; DOCX has no fixed pages
+    original_text: str | None = None  # pre-NFC text, only when it differs
 
     @property
     def char_count(self) -> int:
@@ -202,7 +204,8 @@ class _Walker:
         self.paragraph_index += 1
         parts: list[str] = []
         self._text(p, parts)
-        text = unicodedata.normalize("NFC", "".join(parts))
+        raw = "".join(parts)
+        text = unicodedata.normalize("NFC", raw)
         if not text.strip():
             self.empty_paragraphs += 1
             return
@@ -229,6 +232,7 @@ class _Walker:
         self.blocks.append(Block(
             seq=len(self.blocks), paragraph_index=index, kind=kind, style_name=style_name, text=text,
             scripts=scripts, language_guess=guess_language(scripts), table_ref=table_ref,
+            original_text=raw if raw != text else None,
         ))
 
 

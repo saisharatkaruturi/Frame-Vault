@@ -25,11 +25,11 @@ class Limits:
     max_ratio: int
 
 
-class DocxRejected(Exception):
-    """The file is not an acceptable DOCX. ``code`` is a stable API error code."""
+class DocumentRejected(Exception):
+    """The file is not an acceptable story document. ``code`` is a stable API error code."""
 
     TITLES = {
-        "upload.unsupported_type": "Only Word documents (.docx) are supported",
+        "upload.unsupported_type": "Only Word (.docx), PDF and plain-text (.txt) files are supported",
         "upload.macro_enabled": "Macro-enabled documents are not accepted",
         "upload.encrypted": "Password-protected documents are not accepted",
         "upload.corrupt": "The document is damaged or incomplete",
@@ -41,6 +41,9 @@ class DocxRejected(Exception):
         self.code = code
         self.title = self.TITLES[code]
         self.detail = detail
+
+
+DocxRejected = DocumentRejected  # historical name
 
 
 def _sniff(head: bytes) -> str:

@@ -2,6 +2,8 @@
 
 Date: 2026-12-08 · Audited commit: `484c053` · Requested by: Master Prompt v3.0, Part 32
 
+> **Since this audit:** S2 is implemented on the backend. FV-047 (PDF text layer), FV-048 (TXT), FV-066 (PDF pages) and FV-068 (image-only detection) are now Verified; conflict C1 is resolved as recommended (D-018, accepted); C3 is resolved and C4 is partly resolved (migration 0004, D-019). See `DEVELOPMENT_STATUS.md` for current status.
+
 The master prompt (`FrameVault_Claude_Code_Master_Prompt_3000plus_Lines.md`, v3.0) replaces the earlier `Screenplay_Studio_Claude_Code_Master_Specification_3000.md` as the main specification. This audit compares the repository as it really is against v3.0. Status comes from code and test runs, not from plans.
 
 Status legend:

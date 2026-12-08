@@ -69,7 +69,7 @@ def update_project(db: Session, ctx: WorkspaceContext, project_id: UUID, data: P
         .values(**changes, row_version=Project.row_version + 1, updated_at=datetime.now(UTC))
         .execution_options(synchronize_session=False)
     )
-    if result.rowcount != 1:
+    if result.rowcount != 1:  # type: ignore[attr-defined]
         db.rollback()
         raise AppError(409, "project.version_conflict",
                        "This project was changed elsewhere. Reload and try again.")

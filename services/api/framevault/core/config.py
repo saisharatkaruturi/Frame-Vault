@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     upload_max_uncompressed_bytes: int = Field(default=200 * 1024 * 1024, ge=1024)
     upload_max_zip_entries: int = Field(default=10_000, ge=10)
     upload_max_compression_ratio: int = Field(default=100, ge=10)
+    upload_max_pdf_pages: int = Field(default=2000, ge=1)
     storage_root: str = "./storage"
 
     # Background jobs (Postgres queue)

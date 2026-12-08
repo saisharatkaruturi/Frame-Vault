@@ -174,3 +174,113 @@ def xxe_docx() -> bytes:
         for info in src.infolist():
             zf.writestr(info.filename, doc if info.filename == "word/document.xml" else src.read(info.filename))
     return buf.getvalue()
+
+
+# -- PDF and TXT (D-018) ---------------------------------------------------
+
+def _pdf(pages: list[list[str]]) -> bytes:
+    """A minimal, valid PDF. Each page is a list of text lines (ASCII), drawn top-down."""
+    objs: list[bytes] = []
+    n_pages = len(pages)
+    font_id = 3 + 2 * n_pages
+    kids = " ".join(f"{3 + 2 * i} 0 R" for i in range(n_pages))
+    objs.append(b"<< /Type /Catalog /Pages 2 0 R >>")
+    objs.append(f"<< /Type /Pages /Kids [{kids}] /Count {n_pages} >>".encode())
+    for i, lines in enumerate(pages):
+        ops = ["BT /F1 12 Tf 14 TL 72 720 Td"]
+        for ln in lines:
+            esc = ln.replace("\\", "\\\\").replace("(", "\(").replace(")", "\)")
+            ops.append(f"({esc}) Tj T*")
+        ops.append("ET")
+        stream = "\n".join(ops).encode() if lines else b""
+        objs.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents {4 + 2 * i} 0 R "
+                    f"/Resources << /Font << /F1 {font_id} 0 R >> >> >>".encode())
+        objs.append(b"<< /Length " + str(len(stream)).encode() + b" >>\nstream\n" + stream + b"\nendstream")
+    objs.append(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for i, body in enumerate(objs, start=1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n".encode() + body + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{o:010d} 00000 n \n".encode() for o in offsets)
+    out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return bytes(out)
+
+
+PDF_PAGE_1 = [
+    "The Last Train",
+    "",
+    "Rain hammered the platform as Ramu ran for the last train, his",
+    "ticket soaked through and his heart louder than the engine.",
+    "",
+    "He did not look back.",
+]
+PDF_PAGE_2 = ["Chapter Two", "", "Sita waited at the far end of the line."]
+
+
+def text_pdf() -> bytes:
+    return _pdf([PDF_PAGE_1, PDF_PAGE_2])
+
+
+def pdf_with_blank_page() -> bytes:
+    return _pdf([PDF_PAGE_1, [], PDF_PAGE_2])
+
+
+def image_only_pdf() -> bytes:
+    return _pdf([[], []])
+
+
+def encrypted_pdf() -> bytes:
+    from pypdf import PdfReader, PdfWriter
+    w = PdfWriter(clone_from=PdfReader(io.BytesIO(text_pdf())))
+    w.encrypt(user_password="secret-user", owner_password="secret-owner", algorithm="AES-128")
+    buf = io.BytesIO()
+    w.write(buf)
+    return buf.getvalue()
+
+
+def owner_only_protected_pdf() -> bytes:
+    """Opens without a password (common for "protected" PDFs); it must be accepted."""
+    from pypdf import PdfReader, PdfWriter
+    w = PdfWriter(clone_from=PdfReader(io.BytesIO(text_pdf())))
+    w.encrypt(user_password="", owner_password="owner-only", algorithm="AES-128")
+    buf = io.BytesIO()
+    w.write(buf)
+    return buf.getvalue()
+
+
+def truncated_pdf() -> bytes:
+    data = text_pdf()
+    return data[:60]
+
+
+STORY_TXT = (
+    "The Last Train\n\n"
+    "Rain hammered the platform as Ramu ran for the last train.\n"
+    "His ticket was soaked through.\n\n\n"
+    f"{TELUGU}\n\n"
+    f"{HINDI}\n\n"
+    "Cafe\u0301 au lait\n"
+)
+
+
+def story_txt(encoding: str = "utf-8") -> bytes:
+    if encoding == "utf-8-sig":
+        return STORY_TXT.encode("utf-8-sig")
+    if encoding == "utf-16":
+        return STORY_TXT.encode("utf-16")  # with BOM
+    return STORY_TXT.encode("utf-8")
+
+
+def latin1_txt() -> bytes:
+    return "Caf\xe9 cr\xe8me".encode("latin-1")  # not valid UTF-8: must be rejected, not guessed
+
+
+def binary_blob() -> bytes:
+    return bytes(range(256)) * 4
+
+
+def rtf_file() -> bytes:
+    return b"{\rtf1\ansi Hello}"

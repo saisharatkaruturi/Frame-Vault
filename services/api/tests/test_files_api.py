@@ -48,7 +48,7 @@ def test_upload_extract_and_read_blocks(make_actor, db):
     assert r.status_code == 202, r.text
     body = r.json()
     f, job = body["file"], body["job"]
-    assert body["duplicate"] is False and job["status"] == "queued" and job["type"] == "extract_docx"
+    assert body["duplicate"] is False and job["status"] == "queued" and job["type"] == "extract_text"
     assert f["sha256"] == hashlib.sha256(data).hexdigest() and f["size_bytes"] == len(data)
     assert f["original_filename"] == "The Last Train.docx"  # path components stripped
 
@@ -96,7 +96,11 @@ def test_duplicate_upload_is_idempotent(make_actor, db):
     (fx.docm_renamed, "upload.macro_enabled"),
     (fx.encrypted_ooxml, "upload.encrypted"),
     (fx.truncated, "upload.corrupt"),
-    (fx.pdf_renamed, "upload.unsupported_type"),
+    (fx.pdf_renamed, "upload.corrupt"),  # detected as PDF by content, but structurally broken
+    (fx.encrypted_pdf, "upload.encrypted"),
+    (fx.rtf_file, "upload.unsupported_type"),
+    (fx.latin1_txt, "upload.unsupported_type"),
+    (fx.binary_blob, "upload.unsupported_type"),
     (fx.zip_bomb, "upload.zip_bomb"),
     (lambda: b"", "upload.corrupt"),
 ])
@@ -266,7 +270,7 @@ def test_stale_worker_cannot_overwrite_after_losing_lease(make_actor, db):
                                   started_at=datetime.now(UTC), finished_at=datetime.now(UTC)))
         return Outcome("succeeded")
 
-    worker.run_once("w1", {"extract_docx": slow_handler})
+    worker.run_once("w1", {"extract_text": slow_handler})
     db.expire_all()
     assert db.get(Job, jid).status == "running"  # untouched; thief still owns it
     assert db.scalar(select(text("count(*)")).select_from(ExtractionRun)) == 0  # handler writes rolled back
@@ -280,7 +284,7 @@ def test_unexpected_errors_retry_with_backoff_then_fail(make_actor, db):
         raise RuntimeError("secret story text must not leak")
 
     for attempt in range(1, 4):
-        assert worker.run_once("w", {"extract_docx": boom}) is not None
+        assert worker.run_once("w", {"extract_text": boom}) is not None
         db.expire_all()
         job = db.get(Job, jid)
         assert job.attempts == attempt

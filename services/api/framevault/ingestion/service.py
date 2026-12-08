@@ -22,13 +22,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from framevault.audit.service import record_event
-from framevault.core.config import Settings, get_settings
+from framevault.core.config import get_settings
 from framevault.core.errors import AppError
 from framevault.core.ids import uuid7
 from framevault.identity.deps import WorkspaceContext
 from framevault.identity.service import require_role
-from framevault.ingestion.docx_extract import EXTRACTOR_NAME, EXTRACTOR_VERSION, extract_docx
-from framevault.ingestion.docx_safety import DocxRejected, Limits, check_docx
+from framevault.ingestion import formats
+from framevault.ingestion.docx_extract import EXTRACTOR_VERSION
+from framevault.ingestion.docx_safety import DocumentRejected
 from framevault.ingestion.models import ExtractedBlock, ExtractionRun, StoredFile
 from framevault.jobs import queue
 from framevault.jobs.models import Job
@@ -36,14 +37,9 @@ from framevault.projects.models import Project
 from framevault.projects.service import WRITE_ROLES, get_project
 from framevault.storage import get_store
 
-EXTRACT_JOB = "extract_docx"
+EXTRACT_JOB = "extract_text"
 _FILE_NOT_FOUND = ("file.not_found", "File not found")
 _IDEMPOTENCY_KEY = re.compile(r"^[A-Za-z0-9._:-]{8,100}$")
-
-
-def limits(settings: Settings | None = None) -> Limits:
-    s = settings or get_settings()
-    return Limits(s.upload_max_uncompressed_bytes, s.upload_max_zip_entries, s.upload_max_compression_ratio)
 
 
 def safe_filename(name: str | None) -> str:
@@ -118,8 +114,8 @@ def upload_story(db: Session, ctx: WorkspaceContext, project_id: UUID, src: Bina
         if existing is not None:
             return UploadResult(existing, _latest_extract_job(db, ctx, existing.id), created=False)
         try:
-            check_docx(tmp, limits(settings))
-        except DocxRejected as e:
+            detected = formats.check(tmp, settings)
+        except DocumentRejected as e:
             record_event(db, action="file.rejected", workspace_id=ctx.workspace_id, actor_user_id=ctx.user_id,
                          target_type="project", target_id=project.id,
                          details={"code": e.code, "size_bytes": size, "sha256": sha})
@@ -132,7 +128,7 @@ def upload_story(db: Session, ctx: WorkspaceContext, project_id: UUID, src: Bina
         try:
             f = StoredFile(id=file_id, workspace_id=ctx.workspace_id, project_id=project.id, kind="original_story",
                            original_filename=safe_filename(filename), declared_mime=(declared_mime or None) and
-                           declared_mime[:127], detected_type="docx", size_bytes=size, sha256=sha,
+                           declared_mime[:127], detected_type=detected, size_bytes=size, sha256=sha,
                            storage_key=key, created_by=ctx.user_id)
             db.add(f)
             db.flush()
@@ -239,28 +235,31 @@ def run_extraction_job(db: Session, job: Job) -> queue.Outcome:
         return queue.Outcome("failed", error_code="file.not_found", error_detail="The file no longer exists.")
     path = get_store().path(f.storage_key)
     run = ExtractionRun(id=uuid7(), workspace_id=f.workspace_id, file_id=f.id, job_id=job.id,
-                        extractor_name=EXTRACTOR_NAME, extractor_version=EXTRACTOR_VERSION,
+                        extractor_name=f"framevault-{f.detected_type}", extractor_version=EXTRACTOR_VERSION,
                         started_at=started, status="succeeded")
     try:
         if hashlib.sha256(path.read_bytes()).hexdigest() != f.sha256:
-            raise DocxRejected("upload.corrupt", "The stored original does not match its checksum.")
-        lim = limits()
-        check_docx(path, lim)
-        result = extract_docx(path, lim)
-    except DocxRejected as e:
+            raise DocumentRejected("upload.corrupt", "The stored original does not match its checksum.")
+        settings = get_settings()
+        formats.FORMATS[f.detected_type].check(path, settings)
+        result = formats.extract(path, f.detected_type, settings)
+    except DocumentRejected as e:
         run.status, run.error_code, run.finished_at = "failed", e.code, datetime.now(UTC)
         db.add(run)
         return queue.Outcome("failed", result={"extraction_run_id": str(run.id)},
                              error_code=e.code, error_detail=e.detail)
 
     run.warnings, run.stats, run.finished_at = result.warnings, result.stats, datetime.now(UTC)
+    image_only = bool(result.stats.get("image_only"))
+    empty_code = "extraction.image_only" if image_only else "extraction.empty"
     if not result.blocks:
-        run.status, run.error_code = "needs_attention", "extraction.empty"
+        run.status, run.error_code = "needs_attention", empty_code
     db.add(run)
     db.flush()
     db.add_all(ExtractedBlock(
         workspace_id=f.workspace_id, extraction_run_id=run.id, seq=b.seq, paragraph_index=b.paragraph_index,
         table_ref=b.table_ref, kind=b.kind, style_name=b.style_name and b.style_name[:128], text=b.text,
+        page_number=b.page_number, original_text=b.original_text,
         scripts=b.scripts, language_guess=b.language_guess, char_count=b.char_count,
     ) for b in result.blocks)
     record_event(db, action="extraction.finished", workspace_id=f.workspace_id, actor_user_id=job.created_by,
@@ -270,6 +269,8 @@ def run_extraction_job(db: Session, job: Job) -> queue.Outcome:
     summary = {"extraction_run_id": str(run.id), "blocks": len(result.blocks),
                "warnings": [w["code"] for w in result.warnings]}
     if run.status == "needs_attention":
-        return queue.Outcome("needs_attention", result=summary, error_code="extraction.empty",
-                             error_detail="No text was found in the document body.")
+        detail = ("This PDF has no text layer; it looks like scanned images. Text recognition (OCR) is not "
+                  "available yet. Upload a DOCX, a text PDF or a .txt version instead." if image_only
+                  else "No text was found in the document.")
+        return queue.Outcome("needs_attention", result=summary, error_code=empty_code, error_detail=detail)
     return queue.Outcome("succeeded", result=summary)

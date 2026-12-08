@@ -1,6 +1,6 @@
 # FrameVault — Development Status
 
-Last updated: 2026-12-08 · Done: M0, M1, M2, M3, M5 · Next: **M4 (web shell)**
+Last updated: 2026-12-08 · Done: M0, M1, M2, M3, M5, S2 (backend) · Next: **M4 (web shell)**
 
 > **Master Prompt v3.0 exit gates require a browser-demonstrated workflow.** No web UI exists yet, so the milestones below are **backend verified · browser pending**. See [`REPOSITORY_AUDIT.md`](REPOSITORY_AUDIT.md) for the full status matrix, conflicts and risks.
 
@@ -13,7 +13,7 @@ Last updated: 2026-12-08 · Done: M0, M1, M2, M3, M5 · Next: **M4 (web shell)**
 - A dedicated PostgreSQL 18.4 cluster on `localhost:5433` (`framevault_dev`, `framevault_test`). See RUNBOOK §2.
 
 ### M1: Backend foundation ✅
-Settings validated at startup; UUIDv7 IDs; RFC 9457 errors that never echo input; request IDs; JSON logging with redaction; `/healthz` and `/readyz`; Alembic migrations 0001–0003 (each passes upgrade, downgrade and upgrade again, and `alembic check` reports no drift); database sessions forced to UTC.
+Settings validated at startup; UUIDv7 IDs; RFC 9457 errors that never echo input; request IDs; JSON logging with redaction; `/healthz` and `/readyz`; Alembic migrations 0001–0004 (each passes upgrade, downgrade and upgrade again, and `alembic check` reports no drift); database sessions forced to UTC.
 
 ### M2: Identity and projects ✅
 Argon2id passwords; hashed server-side sessions; CSRF and Origin checks; login throttling; project CRUD with optimistic concurrency and confirmed soft delete; workspace isolation (404 across workspaces); role matrix; append-only audit log (DB trigger); admin CLI for creating users.
@@ -25,7 +25,7 @@ Argon2id passwords; hashed server-side sessions; CSRF and Origin checks; login t
     - content sniffing, not the extension;
     - macro rejection (`vbaProject.bin` or a macro-enabled content type);
     - encrypted OOXML and encrypted ZIP entries;
-    - legacy `.doc`, PDF and RTF files rejected as unsupported;
+    - legacy `.doc` and RTF rejected as unsupported (PDF and plain text go to their own handlers; see S2);
     - ZIP-bomb limits on entry count, total declared size and per-entry ratio.
     - The extractor also caps the bytes it actually decompresses, because declared sizes can lie.
   - The XML parser does not resolve entities, load DTDs or use the network. Any `DOCTYPE` is refused, which rules out XXE and billion-laughs payloads.
@@ -55,6 +55,14 @@ Argon2id passwords; hashed server-side sessions; CSRF and Origin checks; login t
 - Malicious and edge-case fixtures: `.docm` renamed, encrypted, legacy `.doc`, truncated, PDF renamed, ZIP bomb, XXE, broken XML, empty, text boxes, footnotes and tracked changes.
 - Mutation checks: removing workspace scoping on files, removing the lease check on completion, allowing DTDs, and skipping the `vbaProject` check each made at least one test fail. All were restored afterwards.
 
+### S2: PDF and plain-text stories (D-018, accepted) ✅ backend · browser pending
+- `framevault/ingestion/formats.py`: one registry of formats (DOCX, PDF, TXT). The type is detected from content, stored as `detected_type`, and used for checks, extraction and the download MIME type. Adding RTF later means adding one entry.
+- **PDF** (`pdf.py`, `pypdf`): page count cap (`FV_UPLOAD_MAX_PDF_PAGES`, default 2000); owner-password-only PDFs open, password-protected ones are rejected; damaged files are rejected as corrupt. Every block records its real `page_number` (FV-066). Paragraphs are rebuilt from layout-mode lines (blank lines, short sentence-ending lines, hyphen joins). Pages with no text are listed in a `pages_without_text` warning; a PDF with no text at all ends in `needs_attention` / `extraction.image_only` with an "OCR is not available yet" message (FV-068). JavaScript, auto-actions and attachments are reported, never run.
+- **TXT** (`plain_text.py`): UTF-8 (BOM optional) or UTF-16 with BOM; anything else, or binary control characters, is rejected instead of guessed, so Telugu and Hindi are never mis-decoded. Paragraphs split on blank lines, or one per line when there are none.
+- Blocks keep `original_text` when NFC normalisation changed it (audit C3). Jobs record `started_at` / `finished_at` (C4, partly). Extraction runs report `provenance` = `page` for PDF and `paragraph` otherwise. Job type renamed `extract_docx` → `extract_text` (migration 0004 migrates existing rows; upgrade, downgrade, upgrade and `alembic check` pass).
+
+**Evidence:** `tests/test_formats.py` (21: detection by content, rejections, page cap, page numbers, owner-password PDF, empty pages, image-only, paragraph rebuilding, TXT encodings, PDF and TXT end to end through the API and worker), `tests/test_files_api.py` (25, now including encrypted and renamed PDFs). `ruff check` and `mypy` clean.
+
 ### M5: LLM orchestration layer (D-016) ✅ (OpenRouter live check pending)
 - `framevault/ai/`:
   - `LLMOrchestrator`: task routing; data-use policy gate; budgets; daily quotas; retries with exponential backoff; cross-provider fallback; no silent downgrade on final-generation tasks; structured-output validation plus one repair turn; streaming with no output splicing.
@@ -71,7 +79,7 @@ Argon2id passwords; hashed server-side sessions; CSRF and Origin checks; login t
   - Real provider behavior that the code now handles: 503 "high demand", read timeouts, 404 "model no longer available to new users", daily free-tier 429s with a `retryDelay` of about 22 hours, served model different from the requested one, and large thinking-token counts.
 - **Not live-verified:** OpenRouter. There is no key yet. Its adapter is covered by contract tests built from OpenRouter's documented format only.
 
-**Evidence (M5 at the time):** 101 passed. **Whole suite now (2026-12-08):** `.venv\Scripts\python -m pytest` → **142 passed, 2 skipped** (the skips are the opt-in live tests). `FV_RUN_LIVE_LLM=1 pytest tests/test_ai_live.py` → **2 passed**.
+**Evidence (M5 at the time):** 101 passed. **Whole suite now (2026-12-08):** `.venv\Scripts\python -m pytest` → **167 passed, 2 skipped** (the skips are the opt-in live tests). `FV_RUN_LIVE_LLM=1 pytest tests/test_ai_live.py` → **2 passed**.
 - Mutation checks: disabling workspace scoping or CSRF made 2 tests fail. Disabling the data-use gate and the no-downgrade rule made 7 tests fail. All were restored afterwards.
 
 ## Not run / not yet verified
@@ -84,6 +92,8 @@ Argon2id passwords; hashed server-side sessions; CSRF and Origin checks; login t
 - Login throttling, provider cooldowns and observed-tier state are held in process memory. They are per process and reset on restart.
 - The dev Postgres cluster is not a Windows service; start it after a reboot (RUNBOOK §2).
 - Uploads are spooled and checked inside the API process. The worker has no OS-level memory or CPU limits yet (threat T5 asks for them). The ZIP and XML limits bound the work, but a separate sandboxed process is still to do.
+- PDF paragraph rebuilding is a heuristic. Multi-column layouts, screenplay-formatted PDFs and unusual fonts may split or merge paragraphs; there is no OCR for scanned pages.
+- Every extraction run records the DOCX extractor's version number, whatever the format. Give each format its own version before changing any extractor.
 - Text-box, footnote and header text is reported in warnings but not extracted. Story Bible evidence covers body text only.
 - Fixtures are built by `services/api/tests/docx_fixtures.py`, not the `fixtures/build/` folder the test plan names.
 - Starlette warns that using `httpx` with TestClient is deprecated (harmless).
@@ -110,5 +120,5 @@ Argon2id passwords; hashed server-side sessions; CSRF and Origin checks; login t
 | Release | Hosting choice (D-009) | Product owner |
 
 ## Next (in order)
-1. **Slice S1 (M4 + audit fixes C3/C4):** migration 0004 (`original_text`, job timing/progress/cancel), fix the 4 mypy errors, then the Next.js web shell (login, projects, upload with job polling, extracted-text view) plus Playwright E2E. See REPOSITORY_AUDIT §6.
+1. **Slice S1 (M4 + rest of C4):** job `progress` and cancel (D-019), then the Next.js web shell (login, projects, upload with job polling, extracted-text view) plus Playwright E2E. See REPOSITORY_AUDIT §6.
 2. **M6:** Story Bible through the orchestrator. It can be built and tested on synthetic fixtures now; running it on real stories needs the blocker above resolved.

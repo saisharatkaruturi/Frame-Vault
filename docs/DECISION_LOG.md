@@ -92,12 +92,16 @@ Rationale: transactional enqueue, works on Windows, one less moving part, and th
 - "Done" now requires the v3.0 exit gate, including a **browser-demonstrated workflow**. Backend-only milestones are labelled "backend verified · browser pending".
 - Conflicts found in the audit are listed in `docs/REPOSITORY_AUDIT.md` §4 (C1–C8).
 
-## D-018 · 2026-12-08 · Open · Product owner
+## D-018 · 2026-12-08 · Accepted by the product owner (2026-12-08) · Product owner
 **Accepted story file types (audit C1).** v3.0 lists DOCX, PDF, TXT and RTF initially. FR-ING-1 says DOCX only for the MVP.
 **Recommended:** DOCX + TXT + PDF with a text layer (page references, plus image-only detection that explains OCR). Defer RTF. Update FR-ING-1 once decided.
+**Implemented (S2):** `framevault/ingestion/formats.py` detects by content and dispatches to DOCX, PDF (`pypdf`) and TXT handlers. PDFs: owner-password-only files open, others are rejected as encrypted; page cap `FV_UPLOAD_MAX_PDF_PAGES` (2000); scripts, auto-actions and attachments are reported and never run. TXT: UTF-8 (BOM optional) or UTF-16 with BOM; other encodings are rejected rather than guessed. RTF is rejected with a "save as .docx or .txt" message. FR-ING-1 updated. The job type is now `extract_text` (migration 0004 renames old rows).
+**Decision (product owner, 2026-12-08): approved.** The MVP supports DOCX, PDF with an extractable text layer, and TXT (UTF-8, or UTF-16 with a BOM). RTF and legacy `.doc` are deferred. Keep the image-only PDF handling and never claim OCR support. Keep page provenance for PDF and paragraph provenance for DOCX and TXT.
 
-## D-019 · 2026-12-08 · Proposed · Tech lead
+## D-019 · 2026-12-08 · Partly implemented · Tech lead
 **Small schema changes to meet v3.0 Parts 9 and 26 (audit C3, C4, C7):**
 - Store the pre-normalisation `original_text` next to the NFC text on extracted blocks.
 - Add `started_at`, `finished_at`, `progress`, `cancel_requested_at` and `input_refs` to jobs, plus a cancel endpoint.
 - Add a `Scanner` interface. A no-op scanner records `not_scanned` honestly until ClamAV is configured.
+- **Done in migration 0004:** `original_text` (stored only when it differs from the NFC text), `page_number` on blocks, and `started_at` / `finished_at` on jobs. **Still to do:** `progress`, `cancel_requested_at`, `input_refs`, the cancel endpoint, and the `Scanner` interface.
+

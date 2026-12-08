@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, computed_field
 
 from framevault.jobs.schemas import JobOut
 
@@ -46,7 +46,12 @@ class ExtractionRunOut(BaseModel):
     error_code: str | None
     warnings: list[dict[str, Any]]
     stats: dict[str, Any]
-    provenance: str = "paragraph"  # DOCX has no pages; locations are paragraph indexes (FR-ING-7)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def provenance(self) -> str:
+        """"page" for PDF; "paragraph" for DOCX and TXT, which have no fixed pages (FR-ING-7)."""
+        return str(self.stats.get("provenance", "paragraph"))
 
 
 class ExtractionRunList(BaseModel):
@@ -63,6 +68,8 @@ class BlockOut(BaseModel):
     kind: str
     style_name: str | None
     text: str
+    original_text: str | None
+    page_number: int | None
     scripts: list[str]
     language_guess: str | None
     char_count: int

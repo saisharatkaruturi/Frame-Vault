@@ -11,7 +11,7 @@ from framevault.core.errors import AppError
 from framevault.db import get_db
 from framevault.identity.deps import WorkspaceContext, get_workspace_context
 from framevault.ingestion import service
-from framevault.ingestion.docx_safety import DOCX_MIME
+from framevault.ingestion.formats import FORMATS
 from framevault.ingestion.schemas import (BlockOut, BlockPage, ExtractionRunList, ExtractionRunOut, FileList,
                                           FileOut, UploadOut)
 from framevault.jobs.schemas import JobOut
@@ -20,6 +20,7 @@ router = APIRouter(tags=["files"])
 
 
 @router.post("/projects/{project_id}/files", response_model=UploadOut, status_code=202,
+             summary="Upload a story (DOCX, PDF or TXT)",
              responses={200: {"model": UploadOut, "description": "Identical file already uploaded"}})
 def upload_file(project_id: UUID, response: Response, file: UploadFile = File(...),
                 idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
@@ -49,8 +50,10 @@ def download_file(file_id: UUID, ctx: WorkspaceContext = Depends(get_workspace_c
     f, path = service.open_content(db, ctx, file_id)
     if not path.is_file():
         raise AppError(410, "file.content_missing", "The stored file is unavailable")
-    disposition = f"attachment; filename=\"story.docx\"; filename*=UTF-8''{quote(f.original_filename)}"
-    return FileResponse(path, media_type=DOCX_MIME,
+    fmt = FORMATS[f.detected_type]
+    disposition = (f"attachment; filename=\"story.{fmt.extension}\"; "
+                   f"filename*=UTF-8''{quote(f.original_filename)}")
+    return FileResponse(path, media_type=fmt.mime,
                         headers={"Content-Disposition": disposition, "X-Content-Type-Options": "nosniff",
                                  "Cache-Control": "private, no-store"})
 

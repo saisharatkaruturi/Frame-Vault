@@ -19,5 +19,7 @@ class JobOut(BaseModel):
     result: dict[str, Any] | None
     error_code: str | None
     error_detail: str | None
+    started_at: datetime | None
+    finished_at: datetime | None
     created_at: datetime
     updated_at: datetime

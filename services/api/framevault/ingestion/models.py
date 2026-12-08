@@ -70,7 +70,9 @@ class ExtractedBlock(IdMixin, Base):
     table_ref: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     kind: Mapped[str] = mapped_column(String(16), nullable=False)
     style_name: Mapped[str | None] = mapped_column(String(128))
-    text: Mapped[str] = mapped_column(Text, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)  # NFC-normalized
+    original_text: Mapped[str | None] = mapped_column(Text)  # as extracted, only when it differs from text
+    page_number: Mapped[int | None] = mapped_column(Integer)  # PDF only; DOCX and TXT have no fixed pages
     scripts: Mapped[list[str]] = mapped_column(ARRAY(String(8)), nullable=False, default=list)
     language_guess: Mapped[str | None] = mapped_column(String(35))
     char_count: Mapped[int] = mapped_column(Integer, nullable=False)

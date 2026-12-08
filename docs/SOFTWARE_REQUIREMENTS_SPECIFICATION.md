@@ -38,13 +38,13 @@ The IDs below are FrameVault requirement IDs. The `T-` references point to topic
 - FR-PROJ-3: Optimistic concurrency: updates must send `row_version`. A stale version returns 409.
 
 ### FR-ING: Document ingestion (T-0301..0391)
-- FR-ING-1: Accept DOCX in the MVP. Reject everything else with an explicit reason. PDF and OCR come later (T-0361, T-0371).
+- FR-ING-1: Accept DOCX, PDF with a text layer, and plain text (UTF-8, or UTF-16 with a BOM) (D-018). Reject everything else, including RTF and legacy `.doc`, with an explicit reason. An image-only PDF ends in `needs_attention` / `extraction.image_only` with an explanation, because OCR is not available yet (FV-068, FV-069). Accepted by the product owner on 2026-12-08.
 - FR-ING-2: Validate by **content signature**, not by extension. A DOCX must be a valid ZIP containing `[Content_Types].xml` and `word/document.xml`.
 - FR-ING-3: Reject macro-enabled files (`vbaProject.bin`), encrypted or OLE-wrapped files, and ZIP bombs (limits on uncompressed size, compression ratio and entry count). Never fetch external relationships.
 - FR-ING-4: Size limits are configurable. Defaults: 20 MB upload, 200 MB uncompressed, 10,000 ZIP entries.
 - FR-ING-5: Compute SHA-256 over the raw bytes. Store the original once, immutably, keyed by an ID (not by its filename). Re-uploading identical bytes to the same project is idempotent: it returns the existing file record.
 - FR-ING-6: Extract the body in reading order, interleaving paragraphs and tables as they appear in the document. Record for each block: sequence number, paragraph index, style name, block kind, text, the Unicode scripts present, and an optional language guess.
-- FR-ING-7: **Page provenance is not available for DOCX**, because DOCX has no fixed layout. Provenance is paragraph-based, and the UI says so. This deviates from T-0351, which asks for page provenance.
+- FR-ING-7: **Page provenance is not available for DOCX or TXT**, because they have no fixed layout. Their provenance is paragraph-based, and the UI says so. PDF blocks record their real page number (FV-066), and pages without text are listed in a warning.
 - FR-ING-8: Content the extractor does not read (text boxes, footnotes, comments, headers and footers, tracked changes) produces a warning. It is never silently dropped.
 - FR-ING-9: Extraction runs as a background job with states `queued → running → succeeded | failed | needs_attention`. Running it again creates a new `extraction_run` and keeps the earlier ones.
 
