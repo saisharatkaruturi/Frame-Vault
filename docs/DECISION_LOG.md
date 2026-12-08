@@ -84,3 +84,20 @@ Rationale: transactional enqueue, works on Windows, one less moving part, and th
 - **Budgets and quotas:** per-UTC-day global and per-workspace spending limits, checked *before* each call; optional daily request limits per model or provider; a warning at 80%; cooldown after provider quota exhaustion.
 - **Retries:** exponential backoff with jitter for retryable errors. A provider-requested wait of 60 s or less is honored; a longer one triggers immediate fallback plus a cooldown. Content blocked by safety filters is never routed around.
 - **Gemini key status (verified 2026-11-30):** the configured key is **free tier**. Its quota IDs end in `-FreeTier`, and Pro-class models return a daily-quota 429 on the first call. Under Google's Unpaid Services terms, inputs may be human-reviewed and used for product improvement. **Confidential stories are therefore blocked from Gemini** until Cloud Billing is enabled and `account_tier` is changed to `"paid"`.
+
+## D-017 · 2026-12-08 · Proposed (awaiting product owner) · Tech lead
+**Master Prompt v3.0 (`FrameVault_Claude_Code_Master_Prompt_3000plus_Lines.md`) is the authoritative specification.** The earlier `Screenplay_Studio_…_3000.md` stays in the repository for history only.
+- Requirement IDs move from T-xxxx to **FV-xxx**. The traceability table keeps a T→FV mapping column during the transition.
+- v3.0 says "300 topics (FV-001…FV-300)", but its catalogue defines **435** (FV-001…FV-435). All 435 are treated as in scope.
+- "Done" now requires the v3.0 exit gate, including a **browser-demonstrated workflow**. Backend-only milestones are labelled "backend verified · browser pending".
+- Conflicts found in the audit are listed in `docs/REPOSITORY_AUDIT.md` §4 (C1–C8).
+
+## D-018 · 2026-12-08 · Open · Product owner
+**Accepted story file types (audit C1).** v3.0 lists DOCX, PDF, TXT and RTF initially. FR-ING-1 says DOCX only for the MVP.
+**Recommended:** DOCX + TXT + PDF with a text layer (page references, plus image-only detection that explains OCR). Defer RTF. Update FR-ING-1 once decided.
+
+## D-019 · 2026-12-08 · Proposed · Tech lead
+**Small schema changes to meet v3.0 Parts 9 and 26 (audit C3, C4, C7):**
+- Store the pre-normalisation `original_text` next to the NFC text on extracted blocks.
+- Add `started_at`, `finished_at`, `progress`, `cancel_requested_at` and `input_refs` to jobs, plus a cancel endpoint.
+- Add a `Scanner` interface. A no-op scanner records `not_scanned` honestly until ClamAV is configured.

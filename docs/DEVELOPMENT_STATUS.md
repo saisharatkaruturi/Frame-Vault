@@ -2,6 +2,8 @@
 
 Last updated: 2026-12-08 · Done: M0, M1, M2, M3, M5 · Next: **M4 (web shell)**
 
+> **Master Prompt v3.0 exit gates require a browser-demonstrated workflow.** No web UI exists yet, so the milestones below are **backend verified · browser pending**. See [`REPOSITORY_AUDIT.md`](REPOSITORY_AUDIT.md) for the full status matrix, conflicts and risks.
+
 "Verified" means the behavior is exercised by passing automated tests against the real local PostgreSQL test database. "Live-verified" means it was also exercised against the real external service.
 
 ## Implemented and verified
@@ -108,5 +110,5 @@ Argon2id passwords; hashed server-side sessions; CSRF and Origin checks; login t
 | Release | Hosting choice (D-009) | Product owner |
 
 ## Next (in order)
-1. **M4:** Next.js web shell (login, projects, upload with job polling, extracted-text view) plus Playwright E2E.
+1. **Slice S1 (M4 + audit fixes C3/C4):** migration 0004 (`original_text`, job timing/progress/cancel), fix the 4 mypy errors, then the Next.js web shell (login, projects, upload with job polling, extracted-text view) plus Playwright E2E. See REPOSITORY_AUDIT §6.
 2. **M6:** Story Bible through the orchestrator. It can be built and tested on synthetic fixtures now; running it on real stories needs the blocker above resolved.

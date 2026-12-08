@@ -4,7 +4,7 @@ FrameVault is an AI-assisted screenplay development platform. A filmmaker upload
 
 > **Status: Phase 1 in progress.** The backend API covers identity, projects, the LLM orchestration layer, and DOCX upload with extraction. There is no web UI yet. See [`docs/DEVELOPMENT_STATUS.md`](docs/DEVELOPMENT_STATUS.md).
 
-The source requirements are in `Screenplay_Studio_Claude_Code_Master_Specification_3000.md`. That file uses the working title "Screenplay Studio"; the product is now named **FrameVault**.
+The authoritative requirements are in `FrameVault_Claude_Code_Master_Prompt_3000plus_Lines.md` (Master Prompt v3.0, proposed D-017). The earlier `Screenplay_Studio_Claude_Code_Master_Specification_3000.md` is kept for history. The latest audit against v3.0 is in [`docs/REPOSITORY_AUDIT.md`](docs/REPOSITORY_AUDIT.md).
 
 ## Documentation
 
@@ -23,4 +23,5 @@ The source requirements are in `Screenplay_Studio_Claude_Code_Master_Specificati
 | [OPERATIONS_AND_DEPLOYMENT_RUNBOOK](docs/OPERATIONS_AND_DEPLOYMENT_RUNBOOK.md) | Environments, monitoring, backup, rollback |
 | [ROADMAP_AND_REQUIREMENT_TRACEABILITY](docs/ROADMAP_AND_REQUIREMENT_TRACEABILITY.md) | Phases, priorities, requirement → code → test mapping |
 | [DEVELOPMENT_STATUS](docs/DEVELOPMENT_STATUS.md) | What is implemented, verified, pending, blocked |
+| [REPOSITORY_AUDIT](docs/REPOSITORY_AUDIT.md) | Audit against Master Prompt v3.0: status matrix, conflicts, risks, next slice |
 | [DECISION_LOG](docs/DECISION_LOG.md) | Architecture decisions, both accepted and open |
