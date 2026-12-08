@@ -170,6 +170,17 @@ def get_file(db: Session, ctx: WorkspaceContext, file_id: UUID) -> StoredFile:
     return f
 
 
+def latest_extract_jobs(db: Session, ctx: WorkspaceContext, file_ids: list[UUID]) -> dict[UUID, Job]:
+    """The newest extraction job per file, so a client can resume watching it after a reload."""
+    if not file_ids:
+        return {}
+    fid = Job.payload["file_id"].astext
+    rows = db.scalars(select(Job).where(Job.workspace_id == ctx.workspace_id, Job.type == EXTRACT_JOB,
+                                        fid.in_([str(i) for i in file_ids]))
+                      .distinct(fid).order_by(fid, Job.id.desc()))
+    return {UUID(j.payload["file_id"]): j for j in rows}
+
+
 def list_files(db: Session, ctx: WorkspaceContext, project_id: UUID) -> list[StoredFile]:
     get_project(db, ctx, project_id)
     return list(db.scalars(select(StoredFile).where(

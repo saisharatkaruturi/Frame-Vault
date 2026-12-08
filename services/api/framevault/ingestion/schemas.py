@@ -20,6 +20,7 @@ class FileOut(BaseModel):
     size_bytes: int
     sha256: str
     created_at: datetime
+    latest_job: JobOut | None = None  # newest extraction job for this file
 
 
 class UploadOut(BaseModel):

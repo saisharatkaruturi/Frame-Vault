@@ -33,15 +33,21 @@ def upload_file(project_id: UUID, response: Response, file: UploadFile = File(..
                      job=JobOut.model_validate(res.job) if res.job else None, duplicate=not res.created)
 
 
+def _with_jobs(db: Session, ctx: WorkspaceContext, files: list) -> list[FileOut]:
+    jobs = service.latest_extract_jobs(db, ctx, [f.id for f in files])
+    return [FileOut.model_validate(f).model_copy(
+        update={"latest_job": JobOut.model_validate(jobs[f.id]) if f.id in jobs else None}) for f in files]
+
+
 @router.get("/projects/{project_id}/files", response_model=FileList)
 def list_files(project_id: UUID, ctx: WorkspaceContext = Depends(get_workspace_context),
                db: Session = Depends(get_db)):
-    return FileList(items=[FileOut.model_validate(f) for f in service.list_files(db, ctx, project_id)])
+    return FileList(items=_with_jobs(db, ctx, service.list_files(db, ctx, project_id)))
 
 
 @router.get("/files/{file_id}", response_model=FileOut)
 def get_file(file_id: UUID, ctx: WorkspaceContext = Depends(get_workspace_context), db: Session = Depends(get_db)):
-    return FileOut.model_validate(service.get_file(db, ctx, file_id))
+    return _with_jobs(db, ctx, [service.get_file(db, ctx, file_id)])[0]
 
 
 @router.get("/files/{file_id}/content", response_class=FileResponse)

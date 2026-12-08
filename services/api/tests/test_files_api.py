@@ -74,6 +74,15 @@ def test_upload_extract_and_read_blocks(make_actor, db):
 
     listed = a.client.get(f"{API}/projects/{pid}/files").json()["items"]
     assert [x["id"] for x in listed] == [f["id"]]
+    # Clients resume watching the newest extraction job after a reload.
+    assert listed[0]["latest_job"]["id"] == job["id"] and listed[0]["latest_job"]["status"] == "succeeded"
+    rerun = a.client.post(f"{API}/files/{f['id']}/extractions", headers=a.h()).json()
+    assert a.client.get(f"{API}/files/{f['id']}").json()["latest_job"]["id"] == rerun["id"]
+    # A second file gets its own job.
+    other = _upload(a, pid, fx.python_docx_story(), name="second.docx").json()
+    by_id = {x["id"]: x for x in a.client.get(f"{API}/projects/{pid}/files").json()["items"]}
+    assert by_id[other["file"]["id"]]["latest_job"]["id"] == other["job"]["id"]
+    assert by_id[f["id"]]["latest_job"]["id"] == rerun["id"]
 
 
 def test_duplicate_upload_is_idempotent(make_actor, db):
